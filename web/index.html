@@ -1,0 +1,432 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Voice Note</title>
+
+<!-- Azure Speech SDK -->
+<script src="https://aka.ms/csspeech/jsbrowserpackageraw"></script>
+
+<!-- jsPDF -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+<!-- Fonts -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;900&display=swap" rel="stylesheet">
+
+<style>
+:root{
+  --blue:#0A3161;
+  --blue-soft:#2563EB;
+  --orange:#FF8A1F;
+  --orange-glow:rgba(255,138,31,.6);
+  --bg:#070B18;
+  --glass:rgba(20,30,55,.8);
+  --border:rgba(255,255,255,.12);
+  --muted:#9fb0d0;
+  --green:#2bd576;
+  --white:#ffffff;
+}
+
+*{ box-sizing:border-box; }
+
+body{
+  margin:0;
+  font-family:Inter, system-ui, -apple-system, Segoe UI, Roboto, Arial;
+  background:
+    radial-gradient(1100px 700px at 10% 10%, rgba(255,138,31,.35), transparent 60%),
+    radial-gradient(900px 700px at 90% 20%, rgba(37,99,235,.35), transparent 55%),
+    var(--bg);
+  color:var(--white);
+  min-height:100vh;
+  padding:32px;
+}
+
+/* ===== Layout ===== */
+.app{
+  max-width:1280px;
+  margin:auto;
+  display:grid;
+  grid-template-columns:360px 1fr;
+  gap:28px;
+}
+
+/* ===== Sidebar ===== */
+.sidebar{
+  background:linear-gradient(180deg,#ffffff,#f7f9ff);
+  color:#0A3161;
+  border-radius:28px;
+  padding:24px;
+  box-shadow:
+    0 40px 80px rgba(0,0,0,.4),
+    inset 0 0 0 1px rgba(255,255,255,.6);
+}
+
+.sidebar h2{
+  font-size:18px;
+  font-weight:900;
+  margin-bottom:18px;
+  color:var(--orange);
+}
+
+.notes{
+  list-style:none;
+  padding:0;
+  margin:0;
+}
+
+.note{
+  position:relative;
+  background:#ffffff;
+  border-left:5px solid var(--orange);
+  border-radius:16px;
+  padding:14px 16px;
+  margin-bottom:14px;
+  cursor:pointer;
+  transition:.25s;
+}
+
+.note:hover{
+  transform:translateY(-3px);
+  box-shadow:0 16px 40px rgba(255,138,31,.35);
+}
+
+.note-date{
+  font-size:11px;
+  color:#64748B;
+  margin-bottom:6px;
+}
+
+.note-text{
+  font-size:13px;
+  font-weight:600;
+  color:#0F172A;
+}
+
+.delete-btn{
+  position:absolute;
+  top:10px;
+  right:10px;
+  background:none;
+  border:none;
+  cursor:pointer;
+  font-size:14px;
+  opacity:0;
+  transition:.2s;
+}
+
+.note:hover .delete-btn{
+  opacity:1;
+}
+
+/* ===== Main ===== */
+.main{
+  display:flex;
+  flex-direction:column;
+  gap:24px;
+}
+
+.header{
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  padding:22px 26px;
+  background:linear-gradient(90deg, rgba(255,138,31,.35), rgba(37,99,235,.35));
+  border-radius:26px;
+  border:1px solid var(--border);
+  backdrop-filter: blur(16px);
+}
+
+.title{
+  font-size:26px;
+  font-weight:900;
+  letter-spacing:.4px;
+}
+
+.subtitle{
+  font-size:13px;
+  color:var(--muted);
+}
+
+.badge{
+  font-size:12px;
+  padding:10px 14px;
+  border-radius:999px;
+  border:1px solid var(--border);
+  background:rgba(255,255,255,.1);
+}
+
+/* ===== Card ===== */
+.card{
+  background:var(--glass);
+  border-radius:30px;
+  border:1px solid var(--border);
+  padding:30px;
+  box-shadow:
+    0 40px 100px rgba(0,0,0,.6),
+    inset 0 0 0 1px rgba(255,255,255,.05);
+  backdrop-filter: blur(22px);
+}
+
+.card.recording{
+  box-shadow:
+    0 0 0 2px var(--orange),
+    0 0 80px var(--orange-glow);
+}
+
+/* ===== Controls ===== */
+.controls{
+  display:flex;
+  gap:14px;
+  flex-wrap:wrap;
+  align-items:center;
+}
+
+.btn{
+  border:0;
+  border-radius:18px;
+  padding:16px 26px;
+  font-weight:900;
+  cursor:pointer;
+  color:white;
+  background:linear-gradient(180deg,#FF9A3C,#FF7A00);
+  box-shadow:0 14px 40px rgba(255,138,31,.5);
+  transition:.25s;
+}
+
+.btn:hover{ transform:translateY(-2px); }
+.btn:disabled{ opacity:.5; cursor:not-allowed; transform:none; }
+
+.btn.red{ background:linear-gradient(180deg,#ff5a7a,#be123c); }
+.btn.green{ background:linear-gradient(180deg,#3ee08c,#16a34a); }
+.btn.pdf{ background:linear-gradient(180deg,#60a5fa,#2563EB); }
+
+/* ===== Status ===== */
+.status{
+  flex:1;
+  min-width:260px;
+  display:flex;
+  align-items:center;
+  gap:12px;
+  padding:14px 18px;
+  border-radius:18px;
+  border:1px solid var(--border);
+  background:rgba(255,255,255,.08);
+  color:var(--muted);
+  font-size:13px;
+}
+
+.dot{
+  width:10px; height:10px;
+  border-radius:50%;
+  background:#555;
+}
+
+.dot.live{
+  background:var(--green);
+  box-shadow:0 0 14px var(--green);
+}
+
+/* ===== Textarea ===== */
+textarea{
+  width:100%;
+  margin-top:22px;
+  min-height:280px;
+  background:rgba(255,255,255,.06);
+  border:1px solid var(--border);
+  border-radius:22px;
+  padding:20px;
+  color:white;
+  font-size:15px;
+  line-height:1.7;
+  resize:vertical;
+}
+
+textarea::placeholder{ color:#9fb0d0; }
+
+.footer{
+  margin-top:16px;
+  display:flex;
+  justify-content:space-between;
+  color:var(--muted);
+  font-size:13px;
+}
+</style>
+</head>
+
+<body>
+
+<div class="app">
+
+  <aside class="sidebar">
+    <h2>My Notes</h2>
+    <ul id="notes" class="notes"></ul>
+  </aside>
+
+  <main class="main">
+
+    <div class="header">
+      <div>
+        <div class="title">Voice Note</div>
+        <div class="subtitle">Speech → Text → Secure Save</div>
+      </div>
+      <div class="badge">Azure • Node.js • Speech AI</div>
+    </div>
+
+    <div id="card" class="card">
+      <div class="controls">
+        <button id="btnStart" class="btn">Start Recording</button>
+        <button id="btnStop" class="btn red" disabled>Stop</button>
+        <button id="btnSave" class="btn green" disabled>Save</button>
+        <button id="btnPdf" class="btn pdf">Export PDF</button>
+
+        <div class="status">
+          <div id="dot" class="dot"></div>
+          <span id="status">ready</span>
+        </div>
+      </div>
+
+      <textarea id="text" placeholder="Your voice transcription will appear here…"></textarea>
+
+      <div class="footer">
+        <span>Microphone permission required</span>
+        <span id="count">0 chars</span>
+      </div>
+    </div>
+
+  </main>
+</div>
+
+<script>
+const statusEl=document.getElementById("status");
+const dotEl=document.getElementById("dot");
+const btnStart=document.getElementById("btnStart");
+const btnStop=document.getElementById("btnStop");
+const btnSave=document.getElementById("btnSave");
+const btnPdf=document.getElementById("btnPdf");
+const textEl=document.getElementById("text");
+const cardEl=document.getElementById("card");
+const countEl=document.getElementById("count");
+const notesEl=document.getElementById("notes");
+
+let recognizer=null;
+
+function updateCount(){
+  countEl.textContent=textEl.value.length+" chars";
+}
+
+textEl.addEventListener("input",updateCount);
+
+function setStatus(msg,live=false){
+  statusEl.textContent=msg;
+  dotEl.classList.toggle("live",live);
+  cardEl.classList.toggle("recording",live);
+}
+
+async function getSpeechAuth(){
+  const r=await fetch("http://localhost:7071/api/speechToken");
+  return r.json();
+}
+
+async function loadNotes(){
+  const r=await fetch("http://localhost:7071/api/listNotes");
+  const notes=await r.json();
+  notesEl.innerHTML="";
+  notes.forEach(n=>{
+    const li=document.createElement("li");
+    li.className="note";
+    li.innerHTML=`
+      <div class="note-date">${new Date(n.createdAt).toLocaleString()}</div>
+      <div class="note-text">${n.text.slice(0,120)}${n.text.length>120?"…":""}</div>
+      <button class="delete-btn">🗑</button>
+    `;
+    li.querySelector(".delete-btn").onclick=async(e)=>{
+      e.stopPropagation();
+      if(!confirm("Delete this note?")) return;
+      await fetch(`http://localhost:7071/api/deleteNote?id=${n.id}`,{method:"DELETE"});
+      loadNotes();
+    };
+    notesEl.appendChild(li);
+  });
+}
+
+async function saveNote(){
+  await fetch("http://localhost:7071/api/saveNote",{
+    method:"POST",
+    headers:{ "Content-Type":"application/json" },
+    body:JSON.stringify({ text:textEl.value })
+  });
+  textEl.value="";
+  updateCount();
+  btnSave.disabled=true;
+  loadNotes();
+}
+
+btnPdf.onclick=async()=>{
+  const { jsPDF }=window.jspdf;
+  const doc=new jsPDF({unit:"pt",format:"a4"});
+  let y=60;
+  doc.setFont("helvetica","bold");
+  doc.setFontSize(22);
+  doc.text("Voice Notes",40,y);
+  y+=30;
+  const r=await fetch("http://localhost:7071/api/listNotes");
+  const notes=await r.json();
+  doc.setFontSize(11);
+  for(const n of notes){
+    doc.setFont(undefined,"bold");
+    doc.text(new Date(n.createdAt).toLocaleString(),40,y);
+    y+=14;
+    doc.setFont(undefined,"normal");
+    const lines=doc.splitTextToSize(n.text,520);
+    doc.text(lines,40,y);
+    y+=lines.length*14+20;
+    if(y>760){ doc.addPage(); y=60; }
+  }
+  doc.save("voice-notes.pdf");
+};
+
+btnStart.onclick=async()=>{
+  btnStart.disabled=true;
+  btnStop.disabled=false;
+  btnSave.disabled=true;
+  setStatus("listening",true);
+
+  const {token,region}=await getSpeechAuth();
+  const cfg=SpeechSDK.SpeechConfig.fromAuthorizationToken(token,region);
+  cfg.speechRecognitionLanguage="en-US";
+
+  recognizer=new SpeechSDK.SpeechRecognizer(cfg,SpeechSDK.AudioConfig.fromDefaultMicrophoneInput());
+  recognizer.recognized=(_,e)=>{
+    if(e.result?.text){
+      textEl.value+=(textEl.value?"\n":"")+e.result.text;
+      updateCount();
+    }
+  };
+  recognizer.startContinuousRecognitionAsync();
+};
+
+btnStop.onclick=()=>{
+  recognizer.stopContinuousRecognitionAsync(()=>{
+    recognizer.close();
+    recognizer=null;
+    btnStart.disabled=false;
+    btnStop.disabled=true;
+    btnSave.disabled=false;
+    setStatus("stopped");
+  });
+};
+
+btnSave.onclick=async()=>{
+  setStatus("saving…");
+  await saveNote();
+  setStatus("saved");
+};
+
+loadNotes();
+</script>
+
+</body>
+</html>
